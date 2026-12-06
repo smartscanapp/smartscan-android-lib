@@ -1,4 +1,4 @@
-package com.fpf.smartscansdk.core.file
+package com.fpf.smartscansdk.core.embeddings
 
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream

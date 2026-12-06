@@ -2,7 +2,6 @@ package com.fpf.smartscansdk.core.embeddings
 
 import android.util.Log
 import com.fpf.smartscansdk.core.SmartScanException
-import com.fpf.smartscansdk.core.file.TombstoneStore
 import io.mockk.every
 import io.mockk.mockkStatic
 import kotlinx.coroutines.Dispatchers

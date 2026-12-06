@@ -1,4 +1,4 @@
-package com.fpf.smartscansdk.core.file
+package com.fpf.smartscansdk.core.embeddings
 
 import android.util.Log
 import io.mockk.every
@@ -14,7 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class TombStoneStoreTest {
+class TombstoneStoreTest {
 
     @BeforeEach
     fun setup() {
