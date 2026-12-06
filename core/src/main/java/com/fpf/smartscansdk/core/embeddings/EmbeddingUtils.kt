@@ -4,10 +4,8 @@ import com.fpf.smartscansdk.core.processors.BatchProcessor
 import com.fpf.smartscansdk.core.processors.Concurrency
 import com.fpf.smartscansdk.core.processors.ProcessorListener
 import com.fpf.smartscansdk.core.processors.ProcessorResult
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-private const val QUANT_SCALE: Int = 127
 infix fun FloatArray.dot(other: FloatArray) = foldIndexed(0.0) { i, acc, cur -> acc + cur * other[i] }.toFloat()
 infix fun ByteArray.dot(other: ByteArray) = foldIndexed(0.0) { i, acc, cur -> acc + cur * other[i] }.toFloat() / (QUANT_SCALE * QUANT_SCALE).toFloat()
 
@@ -33,22 +31,6 @@ infix fun List<Embedding>.dot(embedding: Embedding): List<Float> {
     }
     return result
 }
-fun FloatArray.toQInt8(): ByteArray {
-    val q = ByteArray(size)
-    for (i in indices) {
-        q[i] = (this[i] * QUANT_SCALE.toFloat()).roundToInt().toByte()
-    }
-    return q
-}
-
-fun ByteArray.toF32(): FloatArray {
-    val x = FloatArray(size)
-    for (i in indices) {
-        x[i] = this[i].toFloat() / QUANT_SCALE.toFloat()
-    }
-    return x
-}
-
 fun normalizeL2(rawEmbed: FloatArray): FloatArray {
     var norm = 0.0f
     for (i in rawEmbed.indices) {
