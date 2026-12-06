@@ -30,6 +30,11 @@ fun Embedding.toF32(): FloatArray = when(this){
     is Embedding.QInt8 -> this.toF32Embed().vector
 }
 
+fun Embedding.toQInt8(): ByteArray = when(this){
+    is Embedding.F32 -> this.vector.toQInt8()
+    is Embedding.QInt8 -> this.vector
+}
+
 fun FloatArray.toQInt8Embed(): Embedding.QInt8 = Embedding.QInt8(this.toQInt8())
 
 fun FloatArray.toF32Embed(): Embedding.F32 = Embedding.F32(this)
