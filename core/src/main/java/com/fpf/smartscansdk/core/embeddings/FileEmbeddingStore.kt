@@ -184,7 +184,7 @@ class FileEmbeddingStore(
 
         validateQuery(quantize, embedding, storedEmbeddings[0])
 
-        val similarities = getSimilarities(embedding, storedEmbeddings.map { it.embedding })
+        val similarities =  storedEmbeddings.map { it.embedding } dot embedding
         val resultIndices = getTopN(similarities, topK, threshold)
 
         return if (resultIndices.isEmpty()) {

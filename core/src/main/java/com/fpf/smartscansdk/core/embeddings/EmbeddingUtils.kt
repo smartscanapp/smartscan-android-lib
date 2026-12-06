@@ -1,7 +1,5 @@
 package com.fpf.smartscansdk.core.embeddings
 
-import android.app.Application
-import android.content.Context
 import com.fpf.smartscansdk.core.processors.BatchProcessor
 import com.fpf.smartscansdk.core.processors.Concurrency
 import com.fpf.smartscansdk.core.processors.ProcessorListener
@@ -13,6 +11,28 @@ private const val QUANT_SCALE: Int = 127
 infix fun FloatArray.dot(other: FloatArray) = foldIndexed(0.0) { i, acc, cur -> acc + cur * other[i] }.toFloat()
 infix fun ByteArray.dot(other: ByteArray) = foldIndexed(0.0) { i, acc, cur -> acc + cur * other[i] }.toFloat() / (QUANT_SCALE * QUANT_SCALE).toFloat()
 
+infix fun List<FloatArray>.dot(embedding: FloatArray): List<Float> {
+    val result = ArrayList<Float>(size)
+    for (vector in this) result.add(embedding dot vector)
+    return result
+}
+
+infix fun List<ByteArray>.dot(embedding: ByteArray): List<Float> {
+    val result = ArrayList<Float>(size)
+    for (vector in this) result.add(embedding dot vector)
+    return result
+}
+
+infix fun List<Embedding>.dot(embedding: Embedding): List<Float> {
+    val result = ArrayList<Float>(size)
+    for (vector in this) {
+        result.add(when (embedding) {
+            is Embedding.F32 -> embedding.vector dot vector.toF32Embed().vector
+            is Embedding.QInt8 -> embedding.vector dot vector.toQInt8Embed().vector
+        })
+    }
+    return result
+}
 fun FloatArray.toQInt8(): ByteArray {
     val q = ByteArray(size)
     for (i in indices) {
@@ -48,22 +68,6 @@ fun normalizeL2(rawEmbed: ByteArray): ByteArray {
     return inputArray.map { it / norm }.toFloatArray().toQInt8()
 }
 
-fun getSimilarities(embedding: FloatArray, comparisonEmbeddings: List<FloatArray>): List<Float> {
-    return comparisonEmbeddings.map { embedding dot it }
-}
-
-fun getSimilarities(embedding: ByteArray, comparisonEmbeddings: List<ByteArray>): List<Float> {
-    return comparisonEmbeddings.map { embedding dot it }
-}
-
-fun getSimilarities(embedding: Embedding, comparisonEmbeddings: List<Embedding>): List<Float> {
-    return comparisonEmbeddings.map {
-        when(embedding){
-            is Embedding.F32 -> embedding.vector dot it.toF32Embed().vector
-            is Embedding.QInt8 -> embedding.vector dot it.toQInt8Embed().vector
-        }
-    }
-}
 fun getTopN(similarities: List<Float>, n: Int, threshold: Float = 0f): List<Int> {
     return similarities.indices.filter { similarities[it] >= threshold }
         .sortedByDescending { similarities[it] }
