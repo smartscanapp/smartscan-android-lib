@@ -1,3 +1,13 @@
+## v3.1.1 - 06/12/2026
+
+### Added
+* Added `toQInt8` extension function to `Embedding`.
+
+### Changed
+* Replace `getSimilarities` functions with dot overloads and optimize iteration.
+
+___
+
 ## v3.1.0 - 04/09/2026
 
 ### Added
