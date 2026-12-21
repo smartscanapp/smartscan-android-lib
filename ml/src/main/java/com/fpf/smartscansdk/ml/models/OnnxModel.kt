@@ -7,19 +7,17 @@ import ai.onnxruntime.OrtSession
 import com.fpf.smartscansdk.core.SmartScanException
 import com.fpf.smartscansdk.ml.models.loaders.ModelLoader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 class OnnxModel(override val loader: ModelLoader<ByteArray>) : BaseModel<OnnxTensor, OnnxValue>() {
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
     private var session: OrtSession? = null
 
-    override suspend fun loadModel() = coroutineScope {
-        withContext(Dispatchers.IO) {
-            val bytes = loader.load()
-            session = env.createSession(bytes)
-        }
+    override suspend fun loadModel(): Unit = withContext(Dispatchers.IO) {
+        val bytes = loader.load()
+        session = env.createSession(bytes)
     }
+
 
     override fun isLoaded(): Boolean = session != null
 
