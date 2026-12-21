@@ -4,6 +4,7 @@ import android.util.Log
 import com.fpf.smartscansdk.core.embeddings.Embedding
 import com.fpf.smartscansdk.core.embeddings.HnswIndex
 import com.fpf.smartscansdk.core.embeddings.dot
+import com.fpf.smartscansdk.core.embeddings.toF32
 import com.fpf.smartscansdk.core.embeddings.toF32Embed
 import com.fpf.smartscansdk.core.embeddings.updatePrototypeEmbedding
 import kotlin.math.exp
@@ -59,7 +60,7 @@ class IncrementalClusterer(
             val clusterIds = clusters.keys.toList()
             val cosSims = clusterIds.map { cid ->
                 val cluster = clusters[cid]!!
-                emb.vector dot cluster.embedding.toF32Embed().vector
+                emb.vector dot cluster.embedding.toF32()
             }.toFloatArray()
             val bestIdx = cosSims.indices.maxBy { cosSims[it] }
             val bestCid = clusterIds[bestIdx]
@@ -173,7 +174,7 @@ class IncrementalClusterer(
         val requiredVotes = topK / 2
         if (nVotes < requiredVotes) return null
 
-        val simToVoted = emb.vector dot votedCluster.embedding.toF32Embed().vector
+        val simToVoted = emb.vector dot votedCluster.embedding.toF32()
         val votedThreshold = getThreshold(votedCluster, avgCohesion, minClusterSize)
         return if (simToVoted >= votedThreshold) votedCid else null
     }
@@ -185,7 +186,7 @@ class IncrementalClusterer(
             val cid = assignments[nid] ?: continue
             val cluster = clusters[cid] ?: continue
             voteCounts[cid] = (voteCounts[cid] ?: 0) + 1
-            voteSims.getOrPut(cid) { mutableListOf() }.add(embedding.vector dot cluster.embedding.toF32Embed().vector)
+            voteSims.getOrPut(cid) { mutableListOf() }.add(embedding.vector dot cluster.embedding.toF32())
         }
         return voteCounts to voteSims
     }
