@@ -129,7 +129,6 @@ class IncrementalClusterer(
 
         val topKQuery = minOf(topK, nextIntId)
         val nnIntIds = annIndex.query(embedding.vector, topKQuery)
-
         return nnIntIds.mapNotNull { idMap[it] }
     }
 
@@ -156,11 +155,7 @@ class IncrementalClusterer(
         return eligibleScores.maxByOrNull { it.second }?.first
     }
 
-    private fun getThreshold(
-        cluster: Cluster,
-        avgCohesion: Float,
-        minClusterSize: Int
-    ): Float {
+    private fun getThreshold(cluster: Cluster, avgCohesion: Float, minClusterSize: Int): Float {
         val sizeFactor = 1f - exp(-cluster.metadata.prototypeSize.toFloat())
         val baseline = defaultThreshold * sizeFactor
 
@@ -168,16 +163,10 @@ class IncrementalClusterer(
             return baseline
         }
 
-        val x = (cluster.metadata.meanSimilarity - avgCohesion) /
-                max(1e-6f, avgCohesion)
-
+        val x = (cluster.metadata.meanSimilarity - avgCohesion) / max(1e-6f, avgCohesion)
         val alpha = 1f / (1f + exp(-x))
-
-        val threshold = (cluster.metadata.meanSimilarity - cluster.metadata.stdSimilarity) *
-                similarityAlpha.coerceIn(0.9f, 1f)
-
+        val threshold = (cluster.metadata.meanSimilarity - cluster.metadata.stdSimilarity) * similarityAlpha.coerceIn(0.9f, 1f)
         val adaptiveThreshold = alpha * threshold + (1f - alpha) * baseline
-
         return min(threshold, adaptiveThreshold)
     }
 
@@ -227,11 +216,7 @@ class IncrementalClusterer(
 
         val newStd = if (oldSize > 1) {
             sqrt(
-                (
-                        (oldSize - 1) * oldMeta.stdSimilarity.pow(2) +
-                                (simNew - oldMeta.meanSimilarity) * (simNew - newMean)
-                        ) / oldSize
-            ).toFloat()
+                ((oldSize - 1) * oldMeta.stdSimilarity.pow(2) + (simNew - oldMeta.meanSimilarity) * (simNew - newMean)) / oldSize)
         } else {
             0f
         }
@@ -277,10 +262,7 @@ class IncrementalClusterer(
         return if (simToVoted >= votedThreshold) votedCid else null
     }
 
-    private fun tallyVotes(
-        neighbourIds: List<ItemId>,
-        embedding: Embedding.F32
-    ): Pair<MutableMap<ClusterId, Int>, MutableMap<ClusterId, MutableList<Float>>> {
+    private fun tallyVotes(neighbourIds: List<ItemId>, embedding: Embedding.F32): Pair<MutableMap<ClusterId, Int>, MutableMap<ClusterId, MutableList<Float>>> {
         val voteCounts: MutableMap<ClusterId, Int> = linkedMapOf()
         val voteSims: MutableMap<ClusterId, MutableList<Float>> = linkedMapOf()
 
@@ -309,7 +291,6 @@ class IncrementalClusterer(
         return topCids.maxBy { cid ->
             val visual = voteSims[cid]?.average()?.toFloat() ?: 0f
             val temporal = temporalScores[cid] ?: 0f
-
             visual + temporalWeight * temporal
         }
     }
@@ -318,9 +299,7 @@ class IncrementalClusterer(
 
     private fun computeMinClusterSize(totalItems: Int): Int {
         if (totalItems <= 0) return maxOf(2, minClusterSize)
-
         val adaptive = maxOf(2, sqrt(totalItems.toFloat()).toInt())
-
         return maxOf(adaptive, minClusterSize)
     }
 
