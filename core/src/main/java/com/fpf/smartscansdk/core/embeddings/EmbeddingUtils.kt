@@ -9,6 +9,17 @@ import kotlin.math.sqrt
 infix fun FloatArray.dot(other: FloatArray) = foldIndexed(0.0) { i, acc, cur -> acc + cur * other[i] }.toFloat()
 infix fun ByteArray.dot(other: ByteArray) = foldIndexed(0.0) { i, acc, cur -> acc + cur * other[i] }.toFloat() / (QUANT_SCALE * QUANT_SCALE).toFloat()
 
+infix fun Embedding.dot(other: Embedding): Float =
+    when (this) {
+        is Embedding.F32 -> when (other) {
+            is Embedding.F32 -> vector dot other.vector
+            is Embedding.QInt8 -> vector.toQInt8() dot other.vector
+        }
+        is Embedding.QInt8 -> when (other) {
+            is Embedding.F32 -> vector.toF32() dot other.vector
+            is Embedding.QInt8 -> vector dot other.vector
+        }
+    }
 infix fun List<FloatArray>.dot(embedding: FloatArray): List<Float> {
     val result = ArrayList<Float>(size)
     for (vector in this) result.add(embedding dot vector)
@@ -230,4 +241,23 @@ suspend fun <T>embedBatch(embedder: EmbeddingProvider<T>, data: List<T>, concurr
     return allEmbeddings
 }
 
+
+fun pairwiseDot(embeds: List<Embedding>) = embeds.indices.flatMap { i ->
+    (i + 1 until embeds.size).map { j ->
+        embeds[i] dot embeds[j]
+    }
+}
+
+@JvmName("pairwiseDotFloatArray")
+fun pairwiseDot(embeds: List<FloatArray>) = embeds.indices.flatMap { i ->
+    (i + 1 until embeds.size).map { j ->
+        embeds[i] dot embeds[j]
+    }
+}
+@JvmName("pairwiseDotByteArray")
+fun pairwiseDot(embeds: List<ByteArray>) = embeds.indices.flatMap { i ->
+    (i + 1 until embeds.size).map { j ->
+        embeds[i] dot embeds[j]
+    }
+}
 
