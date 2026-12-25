@@ -4,6 +4,7 @@ import android.util.Log
 import com.fpf.smartscansdk.core.embeddings.Embedding
 import com.fpf.smartscansdk.core.embeddings.HnswIndex
 import com.fpf.smartscansdk.core.embeddings.dot
+import com.fpf.smartscansdk.core.embeddings.mergeNodes
 import com.fpf.smartscansdk.core.embeddings.toF32
 import com.fpf.smartscansdk.core.embeddings.toF32Embed
 import com.fpf.smartscansdk.core.embeddings.updatePrototypeEmbedding
@@ -30,13 +31,12 @@ class IncrementalClusterer(
         private const val HALF_LIFE_MILLIS = 365.25 * 24 * 60 * 60 * 1000.0
     }
 
-    private val clusters: MutableMap<ClusterId, Cluster> =
-        existingClusters
+    private val clusters: MutableMap<ClusterId, Cluster> = existingClusters
             ?.apply { values.forEach { it.embedding = it.embedding.toF32Embed() } }
             ?.toMutableMap()
             ?: linkedMapOf()
 
-    private val assignments: Assignments = linkedMapOf()
+    private val assignments: MutableMap<ItemId, ClusterId> = linkedMapOf()
 
     private lateinit var annIndex: HnswIndex
     private var annInitialized: Boolean = false
@@ -94,7 +94,7 @@ class IncrementalClusterer(
         }
         val (avgCohesion, _, avgStd) = computeAverageClusterStats()
         val mergeThreshold = max(defaultThreshold, avgCohesion - avgStd)
-        val clusterMerges = mergeSimilarClusters(clusters, mergeThreshold)
+        val clusterMerges = mergeNodes(clusters.entries.associate {it.key to it.value.embedding}, mergeThreshold)
         return ClusterResult(clusters, assignments, clusterMerges)
     }
 
