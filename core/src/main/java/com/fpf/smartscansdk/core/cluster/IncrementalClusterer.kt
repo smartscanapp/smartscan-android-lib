@@ -19,9 +19,10 @@ class IncrementalClusterer(
     private val defaultThreshold: Float = 0.3f,
     private val minClusterSize: Int = 2,
     private val topK: Int = 5,
+    private val clusterStatsTopK: Int = 15,
     private val similarityAlpha: Float = 1f,
     private val itemTimestamps: Map<ItemId, Long> = emptyMap(),
-    private val temporalWeight: Float = 0.05f
+    private val temporalWeight: Float = 0.05f,
 ) {
 
     companion object {
@@ -91,11 +92,9 @@ class IncrementalClusterer(
 
             addToAnn(itemId, emb)
         }
-
         val (avgCohesion, _, avgStd) = computeAverageClusterStats()
         val mergeThreshold = max(defaultThreshold, avgCohesion - avgStd)
         val clusterMerges = mergeSimilarClusters(clusters, mergeThreshold)
-
         return ClusterResult(clusters, assignments, clusterMerges)
     }
 
@@ -304,37 +303,28 @@ class IncrementalClusterer(
     }
 
     private fun computeAverageClusterStats(): Triple<Float, Float, Float> {
-        val cohesions = mutableListOf<Float>()
-        val clusterSizes = mutableListOf<Int>()
-        val stds = mutableListOf<Float>()
-
-        for (cluster in clusters.values) {
-            val size = cluster.metadata.prototypeSize
-            clusterSizes.add(size)
-
-            if (size > 1) {
-                cohesions.add(cluster.metadata.meanSimilarity)
-                stds.add(cluster.metadata.stdSimilarity)
-            }
+        val clusterSizes = clusters.values.map {
+            it.metadata.prototypeSize
         }
 
-        val avgCohesion = if (cohesions.isNotEmpty()) {
-            cohesions.average().toFloat()
-        } else {
-            0f
-        }
+        val topClusters = clusters.values
+            .filter { it.metadata.prototypeSize > 1 }
+            .sortedByDescending { it.metadata.meanSimilarity }
+            .take(clusterStatsTopK)
 
-        val avgClusterSize = if (clusterSizes.isNotEmpty()) {
-            clusterSizes.average().toFloat()
-        } else {
-            0f
-        }
+        val avgCohesion = topClusters
+            .map { it.metadata.meanSimilarity }
+            .average()
+            .toFloat()
 
-        val avgStd = if (stds.isNotEmpty()) {
-            stds.average().toFloat()
-        } else {
-            0f
-        }
+        val avgStd = topClusters
+            .map { it.metadata.stdSimilarity }
+            .average()
+            .toFloat()
+
+        val avgClusterSize = clusterSizes
+            .average()
+            .toFloat()
 
         return Triple(avgCohesion, avgClusterSize, avgStd)
     }
