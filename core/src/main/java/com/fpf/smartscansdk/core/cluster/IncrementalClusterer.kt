@@ -19,7 +19,7 @@ class IncrementalClusterer(
     private val defaultThreshold: Float = 0.3f,
     private val minClusterSize: Int = 2,
     private val topK: Int = 5,
-    private val clusterStatsTopK: Int = 15,
+    private val clusterStatsTopK: Int? = null,
     private val similarityAlpha: Float = 1f,
     private val itemTimestamps: Map<ItemId, Long> = emptyMap(),
     private val temporalWeight: Float = 0.05f,
@@ -310,7 +310,7 @@ class IncrementalClusterer(
         val topClusters = clusters.values
             .filter { it.metadata.prototypeSize > 1 }
             .sortedByDescending { it.metadata.meanSimilarity }
-            .take(clusterStatsTopK)
+            .let { if (clusterStatsTopK != null) it.take(clusterStatsTopK) else it }
 
         val avgCohesion = topClusters
             .map { it.metadata.meanSimilarity }
