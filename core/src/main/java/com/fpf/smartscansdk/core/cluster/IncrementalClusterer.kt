@@ -4,6 +4,7 @@ import android.util.Log
 import com.fpf.smartscansdk.core.embeddings.Embedding
 import com.fpf.smartscansdk.core.embeddings.HnswIndex
 import com.fpf.smartscansdk.core.embeddings.dot
+import com.fpf.smartscansdk.core.embeddings.generatePrototypeEmbedding
 import com.fpf.smartscansdk.core.embeddings.mergeNodes
 import com.fpf.smartscansdk.core.embeddings.toF32
 import com.fpf.smartscansdk.core.embeddings.toF32Embed
@@ -26,6 +27,7 @@ class IncrementalClusterer<ItemId>(
     private val similarityAlpha: Float = 1f,
     private val itemTimestamps: Map<ItemId, Long> = emptyMap(),
     private val temporalWeight: Float = 0.05f,
+    private val verbose: Boolean = false
 ) {
 
     companion object {
@@ -96,9 +98,16 @@ class IncrementalClusterer<ItemId>(
         }
         val (avgCohesion, _, avgStd) = computeAverageClusterStats()
         val mergeThreshold = max(defaultThreshold, avgCohesion - avgStd)
-        val clusterMerges = mergeNodes(clusters.entries.associate {it.key to it.value.embedding}, mergeThreshold)
-        return ClusterResult(clusters, assignments, clusterMerges)
+        val clusterMerges = mergeNodes(clusters.entries.associate { it.key to it.value.embedding }, mergeThreshold)
+        val result = ClusterResult(clusters, assignments, clusterMerges)
+        return try {
+            recoverSingletonsUntil(result, items)
+        }catch (e: Exception){
+            Log.e(TAG, "Error recovering singletons", e)
+            result
+        }
     }
+
 
     fun clear() {
         clusters.clear()
@@ -171,6 +180,44 @@ class IncrementalClusterer<ItemId>(
         return min(threshold, adaptiveThreshold)
     }
 
+    private fun createCluster( embeddings: List<Embedding>): Cluster{
+        val id = generateId()
+        val (metadata, prototype) = if(embeddings.size == 1) {
+            val meta = ClusterMetadata(
+                prototypeSize = embeddings.size,
+                meanSimilarity = defaultThreshold,
+                stdSimilarity = 0f,
+                label = null,
+            )
+            val prototypeEmbedding = embeddings.first()
+            Pair(meta, prototypeEmbedding)
+        }else{
+            val (prototypeEmbedding, meanSim, stdSim) = generatePrototypeAndComputeMetrics(embeddings)
+
+            val meta = ClusterMetadata(
+                prototypeSize = embeddings.size,
+                meanSimilarity = meanSim,
+                stdSimilarity = stdSim,
+                label = null,
+            )
+
+            Pair(meta, prototypeEmbedding)
+        }
+        return Cluster(
+            clusterId = id,
+            metadata = metadata,
+            embedding = prototype
+        )
+    }
+
+    private fun generatePrototypeAndComputeMetrics(embeddings: List<Embedding> ): Triple<Embedding, Float, Float>{
+        val prototypeEmbedding = generatePrototypeEmbedding(embeddings)
+        val sims = embeddings dot prototypeEmbedding
+        val meanSim = sims.average().toFloat()
+        val stdSim = sqrt(sims.map { (it - meanSim) * (it - meanSim) }.average()).toFloat()
+        return Triple(prototypeEmbedding, meanSim, stdSim)
+    }
+
     private fun setAndAssign(itemId: ItemId, embedding: Embedding.F32) {
         val clusterId = generateId()
 
@@ -190,13 +237,8 @@ class IncrementalClusterer<ItemId>(
         assignments[itemId] = clusterId
     }
 
-    private fun updateAndAssign(
-        itemId: ItemId,
-        embedding: Embedding.F32,
-        clusterId: ClusterId
-    ) {
+    private fun updateAndAssign(itemId: ItemId, embedding: Embedding.F32, clusterId: ClusterId) {
         val cluster = clusters[clusterId] ?: return
-
         val oldSize = cluster.metadata.prototypeSize
         val oldMeta = cluster.metadata
 
@@ -238,15 +280,9 @@ class IncrementalClusterer<ItemId>(
         temporalScores: Map<ClusterId, Float>
     ): ClusterId? {
         val (voteCounts, voteSims) = tallyVotes(nnIds, emb)
-
         if (voteCounts.isEmpty()) return null
 
-        val votedCid = selectTopCluster(
-            voteCounts,
-            voteSims,
-            temporalScores
-        )
-
+        val votedCid = selectTopCluster(voteCounts, voteSims, temporalScores)
         val votedCluster = clusters[votedCid] ?: return null
         val nVotes = voteCounts[votedCid] ?: 0
         val requiredVotes = topK / 2
@@ -254,12 +290,7 @@ class IncrementalClusterer<ItemId>(
         if (nVotes < requiredVotes) return null
 
         val simToVoted = emb.vector dot votedCluster.embedding.toF32()
-        val votedThreshold = getThreshold(
-            votedCluster,
-            avgCohesion,
-            minClusterSize
-        )
-
+        val votedThreshold = getThreshold(votedCluster, avgCohesion, minClusterSize)
         return if (simToVoted >= votedThreshold) votedCid else null
     }
 
@@ -281,11 +312,7 @@ class IncrementalClusterer<ItemId>(
         return voteCounts to voteSims
     }
 
-    private fun selectTopCluster(
-        voteCounts: Map<ClusterId, Int>,
-        voteSims: Map<ClusterId, List<Float>>,
-        temporalScores: Map<ClusterId, Float>
-    ): ClusterId {
+    private fun selectTopCluster(voteCounts: Map<ClusterId, Int>, voteSims: Map<ClusterId, List<Float>>, temporalScores: Map<ClusterId, Float>): ClusterId {
         val topValue = voteCounts.values.maxOrNull() ?: 0
         val topCids = voteCounts.filterValues { it == topValue }.keys
 
@@ -305,36 +332,19 @@ class IncrementalClusterer<ItemId>(
     }
 
     private fun computeAverageClusterStats(): Triple<Float, Float, Float> {
-        val clusterSizes = clusters.values.map {
-            it.metadata.prototypeSize
-        }
-
+        val clusterSizes = clusters.values.map { it.metadata.prototypeSize }
         val topClusters = clusters.values
             .filter { it.metadata.prototypeSize > 1 }
             .sortedByDescending { it.metadata.meanSimilarity }
             .let { if (clusterStatsTopK != null) it.take(clusterStatsTopK) else it }
 
-        val avgCohesion = topClusters
-            .map { it.metadata.meanSimilarity }
-            .average()
-            .toFloat()
-
-        val avgStd = topClusters
-            .map { it.metadata.stdSimilarity }
-            .average()
-            .toFloat()
-
-        val avgClusterSize = clusterSizes
-            .average()
-            .toFloat()
-
+        val avgCohesion = topClusters.map { it.metadata.meanSimilarity }.average().toFloat()
+        val avgStd = topClusters.map { it.metadata.stdSimilarity }.average().toFloat()
+        val avgClusterSize = clusterSizes.average().toFloat()
         return Triple(avgCohesion, avgClusterSize, avgStd)
     }
 
-    private fun computeTemporalSimilarity(
-        itemId: ItemId,
-        neighbourIds: List<ItemId>
-    ): Map<ClusterId, Float> {
+    private fun computeTemporalSimilarity(itemId: ItemId, neighbourIds: List<ItemId>): Map<ClusterId, Float> {
         val timestamp = itemTimestamps[itemId] ?: return emptyMap()
         val scores = mutableMapOf<ClusterId, MutableList<Double>>()
 
@@ -350,9 +360,108 @@ class IncrementalClusterer<ItemId>(
 
             scores.getOrPut(clusterId) { mutableListOf() }.add(weight)
         }
-
-        return scores.mapValues { (_, weights) ->
-            weights.average().toFloat()
+        return scores.mapValues { (_, weights) -> weights.average().toFloat()
         }
     }
+
+    private fun recoverSingletonsUntil(
+        result: ClusterResult<ItemId>,
+        items: Map<ItemId, Embedding>,
+        maxConsecutiveLowAcceptance: Int = 2
+    ): ClusterResult<ItemId> {
+        var currentResult = result
+        var consecutiveLowAcceptance = 0
+
+        while (currentResult.clusters.values.any { it.metadata.prototypeSize == 1 } && consecutiveLowAcceptance < maxConsecutiveLowAcceptance) {
+            val fit = recoverSingletons(currentResult, items) ?: break
+
+            if (verbose) fit.log()
+
+            val accepted = fit.accepted.keys
+
+            consecutiveLowAcceptance = if (accepted.size <= 1) consecutiveLowAcceptance + 1 else 0
+
+            if (accepted.isNotEmpty()) {
+                val embeddings = items.filterKeys { it in accepted }.values.toList()
+                val cluster = createCluster(embeddings)
+
+                currentResult = currentResult.copy(
+                    clusters = currentResult.clusters + (cluster.clusterId to cluster),
+                    assignments = (currentResult.assignments + accepted.associateWith { cluster.clusterId }).toMutableMap())
+            }
+        }
+        return currentResult
+    }
+
+
+    private fun recoverSingletons(
+        result: ClusterResult<ItemId>,
+        items: Map<ItemId, Embedding>,
+        k: Float = 2f,
+        relaxation: Float = 0.5f,
+        split: Float = 0.5f,
+    ): AdaptiveClusterValidationResult<ItemId>? {
+
+        val roleModel = result.clusters.values
+            .filter { it.metadata.prototypeSize >= 5 }
+            .maxByOrNull { it.metadata.meanSimilarity }
+            ?: return null
+
+        val roleModelItems = result.assignments
+            .filterValues { it == roleModel.clusterId }
+            .keys
+
+        val roleModelEmbeddings = items.filterKeys { it in roleModelItems }
+
+        val candidates = result.clusters.filterValues {
+            it.metadata.prototypeSize == 1
+        }
+
+        val others = result.clusters.filterValues {
+            it.metadata.prototypeSize > 1
+        }
+
+        val candidateItems = result.assignments
+            .filterValues { it in candidates.keys }
+            .keys
+
+        val candidateEmbeddings = items.filterKeys { it in candidateItems }
+
+        val otherItems = result.assignments
+            .filterValues { it in others.keys }
+            .keys
+
+        val otherItemEmbeddings = items.filterKeys { it in otherItems }
+
+        if (candidateEmbeddings.size < 2 || roleModelEmbeddings.isEmpty() || otherItemEmbeddings.isEmpty()) {
+            if(verbose){
+                Log.w(TAG, "Insufficient embeddings for singleton recovery" )
+            }
+            return null
+        }
+        val candidatePrototype = generatePrototypeEmbedding(candidates.values.map { it.embedding })
+        val otherItemScores = otherItemEmbeddings.values.toList() dot candidatePrototype
+        val unrelatedEmbeddings = otherItemEmbeddings.entries
+            .zip(otherItemScores)
+            .sortedBy { it.second }
+            .take(candidates.size)
+            .associate { it.first.key to it.first.value }
+
+        if (unrelatedEmbeddings.isEmpty()) {
+            if(verbose){
+                Log.w(TAG, "No unrelated embeddings found")
+            }
+            return null
+        }
+
+        return adaptiveClusterValidation(
+            roleModelEmbeddings = roleModelEmbeddings.values.toList(),
+            candidateEmbeddings = candidateEmbeddings,
+            negativeEmbeddings = unrelatedEmbeddings,
+            candidateSplit = split,
+            k = k,
+            relaxation = relaxation,
+        )
+    }
+
 }
