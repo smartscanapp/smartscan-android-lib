@@ -15,7 +15,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-class IncrementalClusterer(
+class IncrementalClusterer<ItemId>(
     existingClusters: Map<ClusterId, Cluster>? = null,
     private val defaultThreshold: Float = 0.3f,
     private val minClusterSize: Int = 2,
@@ -44,7 +44,7 @@ class IncrementalClusterer(
     private val revIdMap: MutableMap<ItemId, Int> = linkedMapOf()
     private var nextIntId: Int = 0
 
-    fun cluster(items: Map<ItemId, Embedding>): ClusterResult {
+    fun cluster(items: Map<ItemId, Embedding>): ClusterResult<ItemId> {
         if (items.isEmpty()) return ClusterResult(clusters, assignments, null)
 
         val embedDim = items.values.first().size
