@@ -15,6 +15,8 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
+private typealias ClusterId = Long
+
 class IncrementalClusterer<ItemId>(
     existingClusters: Map<ClusterId, Cluster>? = null,
     private val defaultThreshold: Float = 0.3f,

@@ -11,7 +11,7 @@ import com.fpf.smartscansdk.core.embeddings.toQInt8Embed
 
 fun fewShotClassify(embedding: Embedding, classPrototypes: List<Cluster>): ClassificationResult{
     var bestSim = -1f
-    var bestPrototype: ClusterId? = null
+    var bestPrototype: Long? = null
 
     for(classPrototype in classPrototypes) {
         val sim = when(embedding){
