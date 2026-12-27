@@ -7,8 +7,8 @@ data class AdaptiveClusterValidationResult<ItemId>(
     val threshold: Float,
     val candidateMean: Float,
     val candidateStd: Float,
-    val roleModelMean: Float,
-    val roleModelStd: Float,
+    val positiveMean: Float,
+    val positiveStd: Float,
     val accepted: Map<ItemId, Float>,
     val rejected: Map<ItemId, Float>,
     val negativeAccepted: Map<ItemId, Float>,
@@ -27,20 +27,13 @@ data class AdaptiveClusterValidationResult<ItemId>(
 
 
 fun <ItemId> AdaptiveClusterValidationResult<ItemId>.log() {
-    Log.d(AdaptiveClusterValidationResult.TAG, "ROLE MODEL CALIBRATION")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Leave-one-out mean: $roleModelMean")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Leave-one-out std: $roleModelStd")
-
-    Log.d(AdaptiveClusterValidationResult.TAG, "CANDIDATE VALIDATION")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Leave-one-out mean: $positiveMean")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Leave-one-out std: $positiveStd")
     Log.d(AdaptiveClusterValidationResult.TAG, "Accepted: ${accepted.size}/$validationSize")
     Log.d(AdaptiveClusterValidationResult.TAG, "Rejected: ${rejected.size}")
     Log.d(AdaptiveClusterValidationResult.TAG, "Acceptance rate: $acceptedRate")
     Log.d(AdaptiveClusterValidationResult.TAG, "Rejected IDs: ${rejected.keys}")
-
-    Log.d(AdaptiveClusterValidationResult.TAG, "THRESHOLD")
     Log.d(AdaptiveClusterValidationResult.TAG, "Threshold: $threshold")
-
-    Log.d(AdaptiveClusterValidationResult.TAG, "NEGATIVE VALIDATION")
     Log.d(AdaptiveClusterValidationResult.TAG, "Evaluated: $negativeSize")
     Log.d(AdaptiveClusterValidationResult.TAG, "False acceptances: ${negativeAccepted.size}")
     Log.d(AdaptiveClusterValidationResult.TAG, "False acceptance rate: $falseAcceptanceRate")

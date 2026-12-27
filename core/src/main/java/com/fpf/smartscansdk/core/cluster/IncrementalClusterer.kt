@@ -415,7 +415,7 @@ class IncrementalClusterer<ItemId>(
         }
 
         return adaptiveClusterValidation(
-            roleModelEmbeddings = roleModelEmbeddings.values.toList(),
+            positiveEmbeddings = roleModelEmbeddings.values.toList(),
             candidateEmbeddings = candidateEmbeddings,
             negativeEmbeddings = unrelatedEmbeddings,
             candidateSplit = split,
