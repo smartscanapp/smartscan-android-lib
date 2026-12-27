@@ -149,14 +149,14 @@ class IncrementalClusterer<ItemId>(
         temporalScores: Map<ClusterId, Float>
     ): ClusterId? {
         val eligibleScores = clusters.mapNotNull { (clusterId, cluster) ->
-            val visualSimilarity = embedding.vector dot cluster.embedding.toF32()
+            val sim = embedding.vector dot cluster.embedding.toF32()
             val threshold = getThreshold(cluster, avgCohesion, minClusterSize)
 
-            if (visualSimilarity >= threshold) {
+            if (sim >= threshold) {
                 val temporalSimilarity = temporalScores[clusterId] ?: 0f
-                val combinedScore = visualSimilarity + temporalWeight * temporalSimilarity
+                val combinedScore = sim + temporalWeight * temporalSimilarity
 
-                Triple(clusterId, combinedScore, visualSimilarity)
+                Triple(clusterId, combinedScore, sim)
             } else {
                 null
             }
@@ -317,9 +317,9 @@ class IncrementalClusterer<ItemId>(
         val topCids = voteCounts.filterValues { it == topValue }.keys
 
         return topCids.maxBy { cid ->
-            val visual = voteSims[cid]?.average()?.toFloat() ?: 0f
+            val sim = voteSims[cid]?.average()?.toFloat() ?: 0f
             val temporal = temporalScores[cid] ?: 0f
-            visual + temporalWeight * temporal
+            sim + temporalWeight * temporal
         }
     }
 
