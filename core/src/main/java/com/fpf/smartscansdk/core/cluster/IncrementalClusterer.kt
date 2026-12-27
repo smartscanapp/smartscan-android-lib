@@ -420,7 +420,6 @@ class IncrementalClusterer<ItemId>(
             negativeEmbeddings = unrelatedEmbeddings,
             candidateSplit = split,
             k = k,
-            relaxation = relaxation,
         )
     }
 
