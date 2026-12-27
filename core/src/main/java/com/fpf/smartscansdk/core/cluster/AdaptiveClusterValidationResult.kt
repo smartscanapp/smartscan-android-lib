@@ -25,27 +25,26 @@ data class AdaptiveClusterValidationResult<ItemId>(
     val negativeRejectionRate get() = negativeRejected.size.toFloat() / negativeSize
 }
 
+
 fun <ItemId> AdaptiveClusterValidationResult<ItemId>.log() {
-    Log.d(AdaptiveClusterValidationResult.TAG, "ROLE MODEL")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Mean: ${this.roleModelMean}")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Std: ${this.roleModelStd}")
+    Log.d(AdaptiveClusterValidationResult.TAG, "ROLE MODEL CALIBRATION")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Leave-one-out mean: $roleModelMean")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Leave-one-out std: $roleModelStd")
 
-    Log.d(AdaptiveClusterValidationResult.TAG, "SPLIT A")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Mean: ${this.candidateMean}")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Std: ${this.candidateStd}")
-
-    Log.d(AdaptiveClusterValidationResult.TAG, "SPLIT B")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Accepted: ${this.accepted.size}/${this.validationSize}")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Acceptance rate: ${this.acceptedRate}")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Rejected IDs: ${this.rejected.map { it.key }}")
+    Log.d(AdaptiveClusterValidationResult.TAG, "CANDIDATE VALIDATION")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Accepted: ${accepted.size}/$validationSize")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Rejected: ${rejected.size}")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Acceptance rate: $acceptedRate")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Rejected IDs: ${rejected.keys}")
 
     Log.d(AdaptiveClusterValidationResult.TAG, "THRESHOLD")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Value: ${this.threshold}")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Threshold: $threshold")
 
-    Log.d(AdaptiveClusterValidationResult.TAG, "NEGATIVE")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Items: ${this.negativeSize}")
-    Log.d(AdaptiveClusterValidationResult.TAG, "False acceptances: ${this.negativeAccepted.size}")
-    Log.d(AdaptiveClusterValidationResult.TAG, "False acceptance rate: ${this.falseAcceptanceRate}")
-    Log.d(AdaptiveClusterValidationResult.TAG, "Negative rejection rate: ${this.negativeRejectionRate}")
-    Log.d(AdaptiveClusterValidationResult.TAG, "False accepted IDs: ${this.negativeAccepted.map { it.key }}")
+    Log.d(AdaptiveClusterValidationResult.TAG, "NEGATIVE VALIDATION")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Evaluated: $negativeSize")
+    Log.d(AdaptiveClusterValidationResult.TAG, "False acceptances: ${negativeAccepted.size}")
+    Log.d(AdaptiveClusterValidationResult.TAG, "False acceptance rate: $falseAcceptanceRate")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Correct rejections: ${negativeRejected.size}")
+    Log.d(AdaptiveClusterValidationResult.TAG, "Negative rejection rate: $negativeRejectionRate")
+    Log.d(AdaptiveClusterValidationResult.TAG, "False accepted IDs: ${negativeAccepted.keys}")
 }
