@@ -9,7 +9,6 @@ import com.fpf.smartscansdk.core.embeddings.mergeNodes
 import com.fpf.smartscansdk.core.embeddings.toF32
 import com.fpf.smartscansdk.core.embeddings.toF32Embed
 import com.fpf.smartscansdk.core.embeddings.updatePrototypeEmbedding
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -23,16 +22,12 @@ class IncrementalClusterer<ItemId>(
     private val defaultThreshold: Float = 0.3f,
     private val minClusterSize: Int = 2,
     private val topK: Int = 5,
-    private val clusterStatsTopK: Int? = null,
     private val similarityAlpha: Float = 1f,
-    private val itemTimestamps: Map<ItemId, Long> = emptyMap(),
-    private val temporalWeight: Float = 0.05f,
     private val verbose: Boolean = false
 ) {
 
     companion object {
         private const val TAG = "IncrementalClusterer"
-        private const val HALF_LIFE_MILLIS = 365.25 * 24 * 60 * 60 * 1000.0
     }
 
     private val clusters: MutableMap<ClusterId, Cluster> = existingClusters
@@ -66,14 +61,12 @@ class IncrementalClusterer<ItemId>(
             }
 
             val nnIds = queryAnn(emb)
-            val temporalScores = computeTemporalSimilarity(itemId, nnIds)
             val (avgCohesion, _, _) = computeAverageClusterStats()
 
             val bestCid = selectBestEligibleCluster(
                 embedding = emb,
                 avgCohesion = avgCohesion,
                 minClusterSize = effectiveMinClusterSize,
-                temporalScores = temporalScores
             )
 
             if (bestCid != null) {
@@ -84,7 +77,6 @@ class IncrementalClusterer<ItemId>(
                     avgCohesion = avgCohesion,
                     minClusterSize = effectiveMinClusterSize,
                     nnIds = nnIds,
-                    temporalScores = temporalScores
                 )
 
                 if (chosenCid != null) {
@@ -142,26 +134,17 @@ class IncrementalClusterer<ItemId>(
         return nnIntIds.mapNotNull { idMap[it] }
     }
 
-    private fun selectBestEligibleCluster(
-        embedding: Embedding.F32,
-        avgCohesion: Float,
-        minClusterSize: Int,
-        temporalScores: Map<ClusterId, Float>
-    ): ClusterId? {
+    private fun selectBestEligibleCluster(embedding: Embedding.F32, avgCohesion: Float, minClusterSize: Int): ClusterId? {
         val eligibleScores = clusters.mapNotNull { (clusterId, cluster) ->
             val sim = embedding.vector dot cluster.embedding.toF32()
             val threshold = getThreshold(cluster, avgCohesion, minClusterSize)
 
             if (sim >= threshold) {
-                val temporalSimilarity = temporalScores[clusterId] ?: 0f
-                val combinedScore = sim + temporalWeight * temporalSimilarity
-
-                Triple(clusterId, combinedScore, sim)
+                Pair(clusterId, sim)
             } else {
                 null
             }
         }
-
         return eligibleScores.maxByOrNull { it.second }?.first
     }
 
@@ -277,12 +260,11 @@ class IncrementalClusterer<ItemId>(
         avgCohesion: Float,
         minClusterSize: Int,
         nnIds: List<ItemId>,
-        temporalScores: Map<ClusterId, Float>
     ): ClusterId? {
         val (voteCounts, voteSims) = tallyVotes(nnIds, emb)
         if (voteCounts.isEmpty()) return null
 
-        val votedCid = selectTopCluster(voteCounts, voteSims, temporalScores)
+        val votedCid = selectTopCluster(voteCounts, voteSims)
         val votedCluster = clusters[votedCid] ?: return null
         val nVotes = voteCounts[votedCid] ?: 0
         val requiredVotes = topK / 2
@@ -312,14 +294,13 @@ class IncrementalClusterer<ItemId>(
         return voteCounts to voteSims
     }
 
-    private fun selectTopCluster(voteCounts: Map<ClusterId, Int>, voteSims: Map<ClusterId, List<Float>>, temporalScores: Map<ClusterId, Float>): ClusterId {
+    private fun selectTopCluster(voteCounts: Map<ClusterId, Int>, voteSims: Map<ClusterId, List<Float>>): ClusterId {
         val topValue = voteCounts.values.maxOrNull() ?: 0
         val topCids = voteCounts.filterValues { it == topValue }.keys
 
         return topCids.maxBy { cid ->
             val sim = voteSims[cid]?.average()?.toFloat() ?: 0f
-            val temporal = temporalScores[cid] ?: 0f
-            sim + temporalWeight * temporal
+            sim
         }
     }
 
@@ -336,32 +317,11 @@ class IncrementalClusterer<ItemId>(
         val topClusters = clusters.values
             .filter { it.metadata.prototypeSize > 1 }
             .sortedByDescending { it.metadata.meanSimilarity }
-            .let { if (clusterStatsTopK != null) it.take(clusterStatsTopK) else it }
 
         val avgCohesion = topClusters.map { it.metadata.meanSimilarity }.average().toFloat()
         val avgStd = topClusters.map { it.metadata.stdSimilarity }.average().toFloat()
         val avgClusterSize = clusterSizes.average().toFloat()
         return Triple(avgCohesion, avgClusterSize, avgStd)
-    }
-
-    private fun computeTemporalSimilarity(itemId: ItemId, neighbourIds: List<ItemId>): Map<ClusterId, Float> {
-        val timestamp = itemTimestamps[itemId] ?: return emptyMap()
-        val scores = mutableMapOf<ClusterId, MutableList<Double>>()
-
-        for (neighbourId in neighbourIds) {
-            val neighbourTimestamp = itemTimestamps[neighbourId] ?: continue
-            val clusterId = assignments[neighbourId] ?: continue
-
-            val delta = abs(
-                timestamp.toDouble() - neighbourTimestamp.toDouble()
-            )
-
-            val weight = 2.0.pow(-delta / HALF_LIFE_MILLIS)
-
-            scores.getOrPut(clusterId) { mutableListOf() }.add(weight)
-        }
-        return scores.mapValues { (_, weights) -> weights.average().toFloat()
-        }
     }
 
     private fun recoverSingletonsUntil(
